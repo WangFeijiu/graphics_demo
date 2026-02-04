@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>移动端星系系统</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    * {
+      touch-action: none;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #000;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+    }
+    canvas {
+      display: block;
+      touch-action: none;
+    }
+    #controls-info {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      color: #fff;
+      background: rgba(0,0,0,0.85);
+      padding: 12px 15px;
+      font-size: 13px;
+      border-radius: 10px;
+      pointer-events: none;
+      z-index: 100;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      max-width: 280px;
+      width: auto;
+    }
+    #controls-info h3 {
+      margin: 0 0 8px 0;
+      color: #ffaa00;
+      font-size: 16px;
+    }
+    #controls-info p {
+      margin: 4px 0;
+      line-height: 1.4;
+    }
+    @media (max-width: 768px) {
+      #controls-info {
+        font-size: 12px;
+        padding: 10px;
+        max-width: none;
+        right: 10px;
+      }
+      #controls-info h3 {
+        font-size: 14px;
+      }
+    }
+    #planet-info {
+      position: fixed;
+      bottom: 20px;
+      left: 10px;
+      right: 10px;
+      color: #fff;
+      background: rgba(0,0,0,0.85);
+      padding: 15px 20px;
+      font-size: 16px;
+      border-radius: 12px;
+      pointer-events: none;
+      z-index: 100;
+      text-align: center;
+      border: 2px solid #ffaa00;
+      box-shadow: 0 0 20px rgba(255, 170, 0, 0.5);
+      opacity: 0;
+      transition: opacity 0.3s ease;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    #planet-info.visible {
+      opacity: 1;
+    }
+    #planet-info h2 {
+      margin: 0 0 8px 0;
+      color: #ffaa00;
+      font-size: 20px;
+    }
+    #planet-info p {
+      margin: 4px 0;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 引入 Three.js r164（CDN，支持 ES Module） -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // 创建场景、相机、渲染器
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x000010);
+    scene.fog = new THREE.FogExp2(0x000010, 0.0008);
+
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
+    camera.position.set(0, 50, 100);
+    camera.lookAt(0, 0, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // 关键：限制 DPR
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.5;
+    document.body.appendChild(renderer.domElement);
+
+    // === 启用 OrbitControls（支持鼠标滚轮、双指缩放、拖拽旋转等）===
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true; // 启用阻尼效果，更平滑
+    controls.dampingFactor = 0.05;
+    controls.minDistance = 10; // 最小缩放距离
+    controls.maxDistance = 500; // 最大缩放距离
+    controls.enablePan = true; // 启用平移
+    controls.enableZoom = true; // 启用缩放
+    controls.enableRotate = true; // 启用旋转
+    controls.target.set(0, 0, 0); // 初始目标点
+    
+    // 同时支持鼠标滚轮和双指缩放
+    controls.zoomSpeed = 1.0;
+    controls.rotateSpeed = 1.0;
+    controls.panSpeed = 1.0;
+
+    // 添加控制说明
+    const infoDiv = document.createElement('div');
+    infoDiv.id = 'controls-info';
+    
+    // 检测是否为移动设备
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    
+    if (isMobile) {
+      infoDiv.innerHTML = `
+        <h3>📱 移动端控制</h3>
+        <p>👆 点击星球：聚焦放大</p>
+        <p>👆 单指拖动：旋转视角</p>
+        <p>👆 双指拖动：平移视角</p>
+        <p>👆 双指捏合：缩放</p>
+        <p style="color:#888; font-size:11px; margin-top:8px;">🌙 部分行星带有卫星系统</p>
+      `;
+    } else {
+      infoDiv.innerHTML = `
+        <h3>🖥️ 桌面端控制</h3>
+        <p>🖱️ 点击星球：聚焦放大</p>
+        <p>🖱️ 左键拖拽：旋转视角</p>
+        <p>🖱️ 右键拖拽：平移视角</p>
+        <p>🖱️ 滚轮/双指捏合：缩放</p>
+        <p>⌨️ WASD：前后左右移动</p>
+        <p>⌨️ Q/E：上下移动</p>
+        <p>⌨️ R：重置相机位置</p>
+        <p>⌨️ 空格：暂停/继续动画</p>
+        <p style="color:#888; font-size:11px; margin-top:8px;">🌙 部分行星带有卫星系统</p>
+      `;
+    }
+    document.body.appendChild(infoDiv);
+
+    // 添加星球信息显示
+    const planetInfoDiv = document.createElement('div');
+    planetInfoDiv.id = 'planet-info';
+    planetInfoDiv.innerHTML = '<h2>PLANET NAME</h2><p>点击查看详情</p>';
+    document.body.appendChild(planetInfoDiv);
+
+    // === 添加光源 ===
+    const ambientLight = new THREE.AmbientLight(0x222244, 0.5);
+    scene.add(ambientLight);
+
+    const pointLight = new THREE.PointLight(0xffaa00, 3, 500);
+    pointLight.position.set(0, 0, 0);
+    scene.add(pointLight);
+
+    const pointLight2 = new THREE.PointLight(0x4444ff, 1, 300);
+    pointLight2.position.set(100, 50, 100);
+    scene.add(pointLight2);
+
+    // === 创建星空背景 ===
+    function createStarField() {
+      const geometry = new THREE.BufferGeometry();
+      const vertices = [];
+      const colors = [];
+      
+      // 移动端减少星星数量以优化性能
+      const starCount = isMobile ? 5000 : 15000;
+      
+      for (let i = 0; i < starCount; i++) {
+        const x = (Math.random() - 0.5) * 2000;
+        const y = (Math.random() - 0.5) * 2000;
+        const z = (Math.random() - 0.5) * 2000;
+        vertices.push(x, y, z);
+        
+        const color = new THREE.Color();
+        color.setHSL(Math.random() * 0.2 + 0.5, 0.8, 0.8 + Math.random() * 0.2);
+        colors.push(color.r, color.g, color.b);
+      }
+      
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      
+      const material = new THREE.PointsMaterial({
+        size: 0.8,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.9,
+        sizeAttenuation: true
+      });
+      
+      const stars = new THREE.Points(geometry, material);
+      scene.add(stars);
+      return stars;
+    }
+
+    const starField = createStarField();
+
+    // === 创建星云效果 ===
+    function createNebula() {
+      const nebulae = [];
+      
+      // 移动端减少星云数量
+      const nebulaCount = isMobile ? 10 : 20;
+      
+      for (let i = 0; i < nebulaCount; i++) {
+        const canvas = document.createElement('canvas');
+        const size = 512;
+        canvas.width = canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        
+        const centerX = size / 2;
+        const centerY = size / 2;
+        const hue = Math.random() * 360;
+        
+        // 径向渐变
+        const gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, size / 2);
+        gradient.addColorStop(0, `hsla(${hue}, 100%, 60%, 0.3)`);
+        gradient.addColorStop(0.5, `hsla(${hue + 30}, 100%, 40%, 0.2)`);
+        gradient.addColorStop(1, `hsla(${hue}, 100%, 20%, 0)`);
+        
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, size, size);
+        
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        
+        const material = new THREE.MeshBasicMaterial({
+          map: texture,
+          transparent: true,
+          opacity: 0.4,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        
+        const geometry = new THREE.PlaneGeometry(200, 200);
+        const nebula = new THREE.Mesh(geometry, material);
+        
+        nebula.position.set(
+          (Math.random() - 0.5) * 500,
+          (Math.random() - 0.5) * 500,
+          (Math.random() - 0.5) * 500
+        );
+        nebula.rotation.x = Math.PI / 2;
+        nebula.rotation.z = Math.random() * Math.PI;
+        
+        scene.add(nebula);
+        nebulae.push({ mesh: nebula, rotationSpeed: (Math.random() - 0.5) * 0.001 });
+      }
+      
+      return nebulae;
+    }
+
+    const nebulae = createNebula();
+
+    // === 创建大气层效果 ===
+    function createAtmosphere(planet, hue, size) {
+      const geometry = new THREE.SphereGeometry(size * 1.15, 32, 32);
+      const material = new THREE.MeshBasicMaterial({
+        color: `hsl(${hue}, 80%, 50%)`,
+        transparent: true,
+        opacity: 0.2,
+        side: THREE.BackSide,
+        blending: THREE.AdditiveBlending
+      });
+      const atmosphere = new THREE.Mesh(geometry, material);
+      planet.add(atmosphere);
+      return atmosphere;
+    }
+
+    // === 创建光晕效果 ===
+    function createGlow(planet, hue, size) {
+      const canvas = document.createElement('canvas');
+      const canvasSize = 256;
+      canvas.width = canvas.height = canvasSize;
+      const ctx = canvas.getContext('2d');
+      
+      const gradient = ctx.createRadialGradient(canvasSize/2, canvasSize/2, 0, canvasSize/2, canvasSize/2, canvasSize/2);
+      gradient.addColorStop(0, `hsla(${hue}, 100%, 70%, 0.5)`);
+      gradient.addColorStop(0.3, `hsla(${hue}, 100%, 50%, 0.3)`);
+      gradient.addColorStop(0.7, `hsla(${hue}, 100%, 40%, 0.1)`);
+      gradient.addColorStop(1, `hsla(${hue}, 100%, 30%, 0)`);
+      
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, canvasSize, canvasSize);
+      
+      const texture = new THREE.CanvasTexture(canvas);
+      const material = new THREE.SpriteMaterial({
+        map: texture,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      
+      const sprite = new THREE.Sprite(material);
+      sprite.scale.set(size * 4, size * 4, 1);
+      planet.add(sprite);
+      return sprite;
+    }
+
+    // === 创建粒子系统 ===
+    function createParticleSystem(planet, count, hue) {
+      const geometry = new THREE.BufferGeometry();
+      const positions = [];
+      const colors = [];
+      
+      const color = new THREE.Color();
+      
+      // 移动端减少粒子数量
+      const actualCount = isMobile ? Math.floor(count * 0.4) : count;
+      
+      for (let i = 0; i < actualCount; i++) {
+        const radius = 3 + Math.random() * 5;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.random() * Math.PI;
+        
+        const x = radius * Math.sin(phi) * Math.cos(theta);
+        const y = radius * Math.sin(phi) * Math.sin(theta);
+        const z = radius * Math.cos(phi);
+        
+        positions.push(x, y, z);
+        
+        color.setHSL((hue + Math.random() * 40 - 20) / 360, 0.9, 0.7 + Math.random() * 0.3);
+        colors.push(color.r, color.g, color.b);
+      }
+      
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      
+      const material = new THREE.PointsMaterial({
+        size: 0.15,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.6,
+        blending: THREE.AdditiveBlending,
+        sizeAttenuation: true
+      });
+      
+      const particles = new THREE.Points(geometry, material);
+      planet.add(particles);
+      return particles;
+    }
+
+    // === OrbitControls 已启用，支持以下交互 ===
+    // - 鼠标左键拖拽：旋转视角
+    // - 鼠标右键拖拽：平移视角
+    // - 鼠标滚轮：缩放
+    // - 触摸屏单指：旋转
+    // - 触摸屏双指：缩放和平移
+    
+    // 触摸点击检测变量
+    let touchStartTime = 0;
+    let touchStartPos = { x: 0, y: 0 };
+    let isTouchDragging = false;
+
+    renderer.domElement.addEventListener('touchstart', (event) => {
+      if (event.touches.length === 1) {
+        touchStartTime = Date.now();
+        touchStartPos = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+        isTouchDragging = false;
+      }
+    }, { passive: true });
+    
+    renderer.domElement.addEventListener('touchmove', () => {
+      isTouchDragging = true;
+    }, { passive: true });
+    
+    renderer.domElement.addEventListener('touchend', (event) => {
+      if (event.touches.length === 0) {
+        const touchDuration = Date.now() - touchStartTime;
+        const touchEndPos = event.changedTouches[0];
+        const moveDistance = Math.sqrt(
+          Math.pow(touchEndPos.clientX - touchStartPos.x, 2) +
+          Math.pow(touchEndPos.clientY - touchStartPos.y, 2)
+        );
+        
+        // 如果是快速点击（小于300ms且移动距离小于10像素）
+        if (touchDuration < 300 && moveDistance < 10 && !isTouchDragging) {
+          mouse.x = (touchEndPos.clientX / window.innerWidth) * 2 - 1;
+          mouse.y = -(touchEndPos.clientY / window.innerHeight) * 2 + 1;
+
+          raycaster.setFromCamera(mouse, camera);
+          const planetMeshes = planets.map(p => p.planet);
+          const intersects = raycaster.intersectObjects(planetMeshes);
+
+          if (intersects.length > 0) {
+            const clickedPlanet = intersects[0].object;
+            const planetData = planets.find(p => p.planet === clickedPlanet);
+            
+            if (planetData) {
+              targetPlanet = planetData;
+              isFocusing = true;
+              focusProgress = 0;
+              
+              const planetWorldPos = new THREE.Vector3();
+              clickedPlanet.getWorldPosition(planetWorldPos);
+              
+              startCameraPos.copy(camera.position);
+              startLookAt.copy(currentLookAt);
+              
+              const distance = 8 + planetData.planet.geometry.parameters.radius * 4;
+              const offset = new THREE.Vector3(distance, distance * 0.3, distance);
+              targetCameraPos.copy(planetWorldPos).add(offset);
+              targetLookAt.copy(planetWorldPos);
+              
+              const planetIndex = planets.indexOf(planetData);
+              const planetName = `PLANET-${String(planetIndex + 1).padStart(3, '0')}`;
+              const planetHue = (baseHue + planetIndex * 12) % 360;
+              
+              planetInfoDiv.innerHTML = `
+                <h2>${planetName}</h2>
+                <p>轨道半径: ${(10 + planetIndex * 3.5).toFixed(1)} 单位</p>
+                <p>大小: ${(planetData.planet.geometry.parameters.radius).toFixed(2)} 单位</p>
+                <p>光谱类型: HSL(${Math.floor(planetHue)})</p>
+              `;
+              planetInfoDiv.classList.add('visible');
+            }
+          } else {
+            isFocusing = false;
+            targetPlanet = null;
+            planetInfoDiv.classList.remove('visible');
+          }
+        }
+      }
+    });
+
+    // === 点击检测和相机聚焦 ===
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    let targetPlanet = null;
+    let isFocusing = false;
+    let focusProgress = 0;
+    const focusDuration = 60;
+    let startCameraPos = new THREE.Vector3();
+    let startLookAt = new THREE.Vector3();
+    let targetCameraPos = new THREE.Vector3();
+    let targetLookAt = new THREE.Vector3();
+    let currentLookAt = new THREE.Vector3();
+
+    renderer.domElement.addEventListener('click', (event) => {
+      
+      mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      const planetMeshes = planets.map(p => p.planet);
+      const intersects = raycaster.intersectObjects(planetMeshes);
+
+      if (intersects.length > 0) {
+        const clickedPlanet = intersects[0].object;
+        const planetData = planets.find(p => p.planet === clickedPlanet);
+        
+        if (planetData) {
+          targetPlanet = planetData;
+          isFocusing = true;
+          focusProgress = 0;
+          
+          const planetWorldPos = new THREE.Vector3();
+          clickedPlanet.getWorldPosition(planetWorldPos);
+          
+          startCameraPos.copy(camera.position);
+          startLookAt.copy(currentLookAt);
+          
+          const distance = 8 + planetData.planet.geometry.parameters.radius * 4;
+          const offset = new THREE.Vector3(distance, distance * 0.3, distance);
+          targetCameraPos.copy(planetWorldPos).add(offset);
+          targetLookAt.copy(planetWorldPos);
+          
+          const planetIndex = planets.indexOf(planetData);
+          const planetName = `PLANET-${String(planetIndex + 1).padStart(3, '0')}`;
+          const planetHue = (baseHue + planetIndex * 12) % 360;
+          
+          planetInfoDiv.innerHTML = `
+            <h2>${planetName}</h2>
+            <p>轨道半径: ${(10 + planetIndex * 3.5).toFixed(1)} 单位</p>
+            <p>大小: ${(planetData.planet.geometry.parameters.radius).toFixed(2)} 单位</p>
+            <p>光谱类型: HSL(${Math.floor(planetHue)})</p>
+          `;
+          planetInfoDiv.classList.add('visible');
+        }
+      } else {
+        isFocusing = false;
+        targetPlanet = null;
+        planetInfoDiv.classList.remove('visible');
+      }
+    });
+
+    // === 键盘控制系统 ===
+    // 相机参数
+    const cameraSpeed = 0.5;
+    const cameraDirection = new THREE.Vector3();
+    const cameraRight = new THREE.Vector3();
+    const cameraUp = new THREE.Vector3(0, 1, 0);
+    
+    // 按键状态
+    const keys = {
+      w: false, a: false, s: false, d: false,
+      q: false, e: false,
+      ArrowUp: false, ArrowLeft: false, ArrowDown: false, ArrowRight: false
+    };
+    
+    // 键盘按下
+    document.addEventListener('keydown', (event) => {
+      const key = event.key.toLowerCase();
+      if (keys.hasOwnProperty(key) || keys.hasOwnProperty(event.key)) {
+        keys[key] = true;
+        keys[event.key] = true;
+      }
+      
+      if (event.key === 'r' || event.key === 'R') {
+        // 重置相机
+        camera.position.set(0, 50, 100);
+        camera.lookAt(0, 0, 0);
+        // 同时重置 OrbitControls
+        controls.target.set(0, 0, 0);
+        controls.enabled = true;
+        // 清除聚焦状态
+        isFocusing = false;
+        targetPlanet = null;
+        planetInfoDiv.classList.remove('visible');
+        console.log('相机已重置');
+      }
+      
+      if (event.key === ' ') {
+        // 暂停/继续动画
+        isPaused = !isPaused;
+        console.log('动画已' + (isPaused ? '暂停' : '继续'));
+      }
+    });
+    
+    // 键盘释放
+    document.addEventListener('keyup', (event) => {
+      const key = event.key.toLowerCase();
+      if (keys.hasOwnProperty(key) || keys.hasOwnProperty(event.key)) {
+        keys[key] = false;
+        keys[event.key] = false;
+      }
+    });
+    
+    // 更新相机位置（键盘控制）
+    function updateCameraPosition() {
+      // 聚焦时禁用键盘移动
+      if (isFocusing || targetPlanet) return;
+      
+      // 获取当前相机朝向（基于 OrbitControls 的目标点）
+      const targetDir = new THREE.Vector3();
+      targetDir.copy(controls.target).sub(camera.position).normalize();
+      
+      // 如果没有有效的目标方向，使用默认方向
+      if (targetDir.lengthSq() < 0.001) {
+        targetDir.set(0, 0, -1);
+      }
+      
+      const right = new THREE.Vector3();
+      right.crossVectors(targetDir, cameraUp).normalize();
+      
+      const moveSpeed = cameraSpeed * 2;
+      let moved = false;
+      
+      if (keys.w || keys.ArrowUp) {
+        camera.position.add(targetDir.clone().multiplyScalar(moveSpeed));
+        controls.target.add(targetDir.clone().multiplyScalar(moveSpeed));
+        moved = true;
+      }
+      if (keys.s || keys.ArrowDown) {
+        camera.position.add(targetDir.clone().multiplyScalar(-moveSpeed));
+        controls.target.add(targetDir.clone().multiplyScalar(-moveSpeed));
+        moved = true;
+      }
+      if (keys.a || keys.ArrowLeft) {
+        camera.position.add(right.clone().multiplyScalar(-moveSpeed));
+        controls.target.add(right.clone().multiplyScalar(-moveSpeed));
+        moved = true;
+      }
+      if (keys.d || keys.ArrowRight) {
+        camera.position.add(right.clone().multiplyScalar(moveSpeed));
+        controls.target.add(right.clone().multiplyScalar(moveSpeed));
+        moved = true;
+      }
+      if (keys.q) {
+        camera.position.y += moveSpeed;
+        controls.target.y += moveSpeed;
+        moved = true;
+      }
+      if (keys.e) {
+        camera.position.y -= moveSpeed;
+        controls.target.y -= moveSpeed;
+        moved = true;
+      }
+    }
+    
+    let isPaused = false;
+
+    // === 生成复杂行星贴图（多层地貌效果）===
+    function createPlanetTexture(hue) {
+      const canvas = document.createElement('canvas');
+      const size = 512;
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      // 背景渐变
+      const gradient = ctx.createLinearGradient(0, 0, 0, size);
+      gradient.addColorStop(0, `hsl(${hue}, 70%, 35%)`);
+      gradient.addColorStop(0.5, `hsl(${hue}, 60%, 25%)`);
+      gradient.addColorStop(1, `hsl(${hue}, 70%, 35%)`);
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, size, size);
+
+      // 大型地貌特征（大陆/山脉）
+      for (let i = 0; i < 30; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const radius = Math.random() * 60 + 20;
+        const hue2 = (hue + Math.random() * 40 - 20) % 360;
+        const alpha = Math.random() * 0.3 + 0.1;
+        
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(${hue2}, 90%, 50%, ${alpha})`;
+        ctx.fill();
+      }
+
+      // 中等大小地貌（丘陵/平原）
+      for (let i = 0; i < 80; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const radius = Math.random() * 20 + 5;
+        const hue2 = (hue + Math.random() * 60 - 30) % 360;
+        const alpha = Math.random() * 0.4 + 0.1;
+        
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(${hue2}, 85%, 55%, ${alpha})`;
+        ctx.fill();
+      }
+
+      // 小型地貌（陨石坑/细节）
+      for (let i = 0; i < 300; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const radius = Math.random() * 4 + 1;
+        const hue2 = (hue + Math.random() * 50 - 25) % 360;
+        const alpha = Math.random() * 0.5 + 0.1;
+        
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(${hue2}, 80%, 60%, ${alpha})`;
+        ctx.fill();
+      }
+
+      // 纹理噪点（增加真实感）
+      for (let i = 0; i < 500; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const radius = Math.random() * 1.5 + 0.5;
+        const alpha = Math.random() * 0.3 + 0.05;
+        
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(${hue}, 100%, 80%, ${alpha})`;
+        ctx.fill();
+      }
+
+      // 条带效果（类似木星的大气带）
+      const bandCount = Math.floor(Math.random() * 5) + 3;
+      for (let i = 0; i < bandCount; i++) {
+        const y = (size / bandCount) * i + Math.random() * 20;
+        const height = Math.random() * 30 + 10;
+        const hue2 = (hue + Math.random() * 20 - 10) % 360;
+        
+        ctx.fillStyle = `hsla(${hue2}, 70%, 40%, 0.15)`;
+        ctx.fillRect(0, y, size, height);
+      }
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      return texture;
+    }
+
+    // === 创建文字纹理 ===
+    function createTextTexture(text, textColor, backgroundColor) {
+      const canvas = document.createElement('canvas');
+      const size = 256;
+      canvas.width = size;
+      canvas.height = size / 4;
+      const ctx = canvas.getContext('2d');
+      
+      // 背景
+      ctx.fillStyle = backgroundColor || 'rgba(0,0,0,0.7)';
+      ctx.fillRect(0, 0, size, size / 4);
+      
+      // 边框
+      ctx.strokeStyle = textColor;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(2, 2, size - 4, size / 4 - 4);
+      
+      // 文字
+      ctx.fillStyle = textColor;
+      ctx.font = 'bold 24px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, size / 2, size / 8);
+      
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      return texture;
+    }
+
+    // === 创建行星光环 ===
+    function createPlanetRing(innerRadius, outerRadius, hue, tilt, withLabel = false, labelText = '') {
+      const geometry = new THREE.RingGeometry(innerRadius, outerRadius, 64);
+      
+      // 创建光环纹理
+      const canvas = document.createElement('canvas');
+      const size = 256;
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      
+      const centerX = size / 2;
+      const centerY = size / 2;
+      
+      // 多层同心圆环
+      const ringCount = Math.floor(Math.random() * 8) + 5;
+      for (let i = 0; i < ringCount; i++) {
+        const ringInner = (i / ringCount) * (size / 2);
+        const ringOuter = ((i + 1) / ringCount) * (size / 2);
+        const hue2 = (hue + Math.random() * 60 - 30) % 360;
+        const alpha = Math.random() * 0.6 + 0.2;
+        
+        const gradient = ctx.createRadialGradient(centerX, centerY, ringInner, centerX, centerY, ringOuter);
+        gradient.addColorStop(0, `hsla(${hue2}, 80%, 70%, 0)`);
+        gradient.addColorStop(0.3, `hsla(${hue2}, 80%, 60%, ${alpha})`);
+        gradient.addColorStop(0.7, `hsla(${hue2}, 80%, 60%, ${alpha})`);
+        gradient.addColorStop(1, `hsla(${hue2}, 80%, 70%, 0)`);
+        
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, ringOuter, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      
+      // 添加粒子效果
+      for (let i = 0; i < 1000; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const distance = Math.random() * (size / 2 - 5) + 5;
+        const x = centerX + Math.cos(angle) * distance;
+        const y = centerY + Math.sin(angle) * distance;
+        const hue2 = (hue + Math.random() * 40 - 20) % 360;
+        const alpha = Math.random() * 0.8 + 0.2;
+        
+        ctx.beginPath();
+        ctx.arc(x, y, Math.random() * 1.5 + 0.5, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(${hue2}, 90%, 80%, ${alpha})`;
+        ctx.fill();
+      }
+      
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.rotation = Math.random() * Math.PI;
+      
+      const material = new THREE.MeshBasicMaterial({
+        map: texture,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      
+      const ring = new THREE.Mesh(geometry, material);
+      ring.rotation.x = Math.PI / 2; // 初始平躺
+      ring.rotation.x += (Math.random() - 0.5) * tilt; // 随机倾斜
+      ring.rotation.z = Math.random() * Math.PI * 2; // 随机旋转方向
+      
+      // 添加外发光层
+      const glowGeometry = new THREE.RingGeometry(outerRadius * 0.8, outerRadius * 1.3, 64);
+      const glowCanvas = document.createElement('canvas');
+      glowCanvas.width = glowCanvas.height = 128;
+      const glowCtx = glowCanvas.getContext('2d');
+      const glowCenter = 64;
+      const glowGradient = glowCtx.createRadialGradient(glowCenter, glowCenter, innerRadius * 64 / outerRadius, glowCenter, glowCenter, 64);
+      glowGradient.addColorStop(0, `hsla(${hue}, 80%, 60%, 0)`);
+      glowGradient.addColorStop(0.5, `hsla(${hue}, 90%, 70%, 0.3)`);
+      glowGradient.addColorStop(0.8, `hsla(${hue}, 100%, 80%, 0.15)`);
+      glowGradient.addColorStop(1, `hsla(${hue}, 80%, 60%, 0)`);
+      glowCtx.fillStyle = glowGradient;
+      glowCtx.fillRect(0, 0, 128, 128);
+      
+      const glowTexture = new THREE.CanvasTexture(glowCanvas);
+      const glowMaterial = new THREE.MeshBasicMaterial({
+        map: glowTexture,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.6,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const glowRing = new THREE.Mesh(glowGeometry, glowMaterial);
+      glowRing.rotation.copy(ring.rotation);
+      ring.add(glowRing);
+      
+      // 如果需要添加文字标签
+      let label = null;
+      if (withLabel && labelText) {
+        const labelGeometry = new THREE.PlaneGeometry(outerRadius * 1.5, outerRadius * 0.375);
+        const labelTexture = createTextTexture(labelText, `hsl(${hue}, 100%, 80%)`, `hsla(${hue}, 50%, 20%, 0.8)`);
+        const labelMaterial = new THREE.MeshBasicMaterial({
+          map: labelTexture,
+          transparent: true,
+          side: THREE.DoubleSide
+        });
+        label = new THREE.Mesh(labelGeometry, labelMaterial);
+        label.rotation.x = Math.PI / 2;
+        label.rotation.x += (Math.random() - 0.5) * tilt;
+        label.rotation.z = ring.rotation.z;
+        label.position.y = outerRadius * 0.5; // 放在光环上方
+      }
+      
+      return { ring, label };
+    }
+
+    // === 创建太阳 ===
+    const sunGeo = new THREE.SphereGeometry(5, 16, 16);
+    const sunMat = new THREE.MeshBasicMaterial({
+      color: 0xffaa00,
+      emissive: 0xff5500,
+      emissiveIntensity: 0.5
+    });
+    const sun = new THREE.Mesh(sunGeo, sunMat);
+    scene.add(sun);
+
+    // === 创建轨道线 ===
+    function createOrbitLine(radius, color = 0x444466, opacity = 0.3) {
+      const curve = new THREE.EllipseCurve(0, 0, radius, radius, 0, Math.PI * 2, false, 0);
+      const points = curve.getPoints(128).map(p => new THREE.Vector3(p.x, 0, p.y));
+      const geometry = new THREE.BufferGeometry().setFromPoints(points);
+      const material = new THREE.LineBasicMaterial({ 
+        color: color, 
+        transparent: true, 
+        opacity: opacity 
+      });
+      const line = new THREE.Line(geometry, material);
+      return line;
+    }
+
+    // === 创建卫星 ===
+    function createMoon(planet, moonOrbitRadius, moonHue) {
+      // 卫星轨道容器
+      const moonOrbit = new THREE.Object3D();
+      planet.add(moonOrbit);
+
+      // 卫星大小（相对于行星）
+      const moonSize = 0.15 + Math.random() * 0.25;
+      const segments = isMobile ? 8 : 16;
+      const geo = new THREE.SphereGeometry(moonSize, segments, segments);
+      const mat = new THREE.MeshBasicMaterial({
+        map: createPlanetTexture(moonHue),
+        transparent: true,
+        opacity: 0.9
+      });
+      const moon = new THREE.Mesh(geo, mat);
+      moon.position.x = moonOrbitRadius;
+      moonOrbit.add(moon);
+
+      // 卫星轨道线（围绕行星）
+      const moonOrbitLine = createOrbitLine(moonOrbitRadius, 0x666688, 0.15);
+      planet.add(moonOrbitLine);
+
+      return {
+        mesh: moon,
+        orbit: moonOrbit,
+        orbitSpeed: (Math.random() * 0.02 + 0.005) * (Math.random() > 0.5 ? 1 : -1),
+        rotationSpeed: (Math.random() - 0.5) * 0.05
+      };
+    }
+
+    // === 创建行星（带光环）===
+    const planets = [];
+    const baseHue = Math.random() * 360;
+
+    // 移动端减少行星数量
+    const planetCount = isMobile ? 50 : 100;
+
+    for (let i = 0; i < planetCount; i++) {
+      const orbitRadius = 10 + i * 3.5; // 轨道半径递增
+      const planetSize = 0.6 + Math.random() * 1.2;
+
+      // 轨道容器（用于公转）
+      const orbit = new THREE.Object3D();
+      scene.add(orbit);
+
+      // 行星本体 - 移动端降低细分
+      const segments = isMobile ? 16 : 32;
+      const geo = new THREE.SphereGeometry(planetSize, segments, segments);
+      const hue = (baseHue + i * 12) % 360;
+      const mat = new THREE.MeshBasicMaterial({
+        map: createPlanetTexture(hue),
+        transparent: true,
+        opacity: 0.95
+      });
+      const planet = new THREE.Mesh(geo, mat);
+      planet.position.x = orbitRadius;
+      orbit.add(planet);
+
+      // 添加大气层（所有行星都有）
+      const atmosphere = createAtmosphere(planet, hue, planetSize);
+      
+      // 添加光晕（部分行星）
+      const hasGlow = Math.random() > 0.5;
+      let glow = null;
+      if (hasGlow) {
+        glow = createGlow(planet, hue, planetSize);
+      }
+      
+      // 添加粒子系统（部分行星）
+      const hasParticles = Math.random() > 0.6;
+      let particles = null;
+      if (hasParticles) {
+        const particleCount = Math.floor(Math.random() * 300) + 100;
+        particles = createParticleSystem(planet, particleCount, hue);
+      }
+      
+      // 添加光环（部分行星有光环）
+      const hasRing = Math.random() > 0.3; // 70%的行星有光环
+      const hasLabel = hasRing && Math.random() > 0.7; // 30%的有光环行星有文字标签
+      let ringMesh = null;
+      let ringLabel = null;
+      if (hasRing) {
+        const innerRadius = planetSize * (1.3 + Math.random() * 0.5);
+        const outerRadius = planetSize * (2.0 + Math.random() * 1.5);
+        const tilt = Math.PI / 4; // 倾斜角度
+        const planetName = `PLANET-${String(i + 1).padStart(3, '0')}`;
+        const ringObj = createPlanetRing(innerRadius, outerRadius, hue, tilt, hasLabel, planetName);
+        ringMesh = ringObj.ring;
+        ringLabel = ringObj.label;
+        
+        ringMesh.position.x = orbitRadius;
+        orbit.add(ringMesh);
+        
+        if (ringLabel) {
+          ringLabel.position.x = orbitRadius;
+          orbit.add(ringLabel);
+        }
+      }
+
+      // 添加行星轨道线（围绕太阳）
+      const orbitLine = createOrbitLine(orbitRadius, 0x444466, 0.25);
+      scene.add(orbitLine);
+
+      // 添加卫星（约30%的行星有卫星，排除最小的几个行星）
+      const moons = [];
+      if (i > 2 && Math.random() > 0.7) {
+        const moonCount = Math.floor(Math.random() * 2) + 1; // 1-2个卫星
+        for (let m = 0; m < moonCount; m++) {
+          const moonOrbitRadius = planetSize * (2.5 + m * 1.5 + Math.random() * 0.5);
+          const moonHue = (hue + Math.random() * 60 - 30 + 180) % 360; // 颜色与行星互补
+          const moon = createMoon(planet, moonOrbitRadius, moonHue);
+          moons.push(moon);
+        }
+      }
+
+      planets.push({
+        orbit,
+        planet,
+        ring: ringMesh,
+        ringLabel,
+        atmosphere,
+        glow,
+        particles,
+        moons, // 卫星数组
+        rotationSpeed: (Math.random() - 0.5) * 0.02, // 自转速度（可正可负）
+        orbitSpeed: (Math.random() * 0.002 + 0.0005) * (i % 2 === 0 ? 1 : -1), // 公转速度+方向
+        ringRotationSpeed: hasRing ? (Math.random() - 0.5) * 0.01 : 0 // 光环自转速度
+      });
+    }
+
+    // === 响应窗口缩放 ===
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // === 动画循环 ===
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // 处理相机聚焦动画
+      if (isFocusing && targetPlanet) {
+        // 聚焦时禁用 OrbitControls
+        controls.enabled = false;
+        
+        focusProgress++;
+        
+        // 使用缓动函数
+        const t = focusProgress / focusDuration;
+        const easeT = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        
+        // 插值相机位置
+        camera.position.lerpVectors(startCameraPos, targetCameraPos, easeT);
+        
+        // 插值lookAt位置
+        currentLookAt.lerpVectors(startLookAt, targetLookAt, easeT);
+        camera.lookAt(currentLookAt);
+        
+        // 聚焦完成
+        if (focusProgress >= focusDuration) {
+          isFocusing = false;
+          // 跟随行星移动
+          if (targetPlanet) {
+            const planetWorldPos = new THREE.Vector3();
+            targetPlanet.planet.getWorldPosition(planetWorldPos);
+            targetLookAt.copy(planetWorldPos);
+            const distance = 8 + targetPlanet.planet.geometry.parameters.radius * 4;
+            const offset = new THREE.Vector3(distance, distance * 0.3, distance);
+            targetCameraPos.copy(planetWorldPos).add(offset);
+            currentLookAt.copy(planetWorldPos);
+            
+            // 同步 OrbitControls 的目标点
+            controls.target.copy(planetWorldPos);
+          }
+        }
+      } else if (targetPlanet) {
+        // 持续跟随聚焦的行星
+        const planetWorldPos = new THREE.Vector3();
+        targetPlanet.planet.getWorldPosition(planetWorldPos);
+        const distance = 8 + targetPlanet.planet.geometry.parameters.radius * 4;
+        const offset = new THREE.Vector3(distance, distance * 0.3, distance);
+        targetCameraPos.copy(planetWorldPos).add(offset);
+        targetLookAt.copy(planetWorldPos);
+        
+        // 平滑跟随
+        camera.position.lerp(targetCameraPos, 0.05);
+        currentLookAt.lerp(targetLookAt, 0.05);
+        camera.lookAt(currentLookAt);
+        
+        // 同步 OrbitControls 的目标点
+        controls.target.copy(planetWorldPos);
+      } else {
+        // 未聚焦时启用 OrbitControls
+        controls.enabled = true;
+      }
+
+      // 更新 OrbitControls
+      controls.update();
+      
+      // 如果动画未暂停，更新行星
+      if (!isPaused) {
+        // 太阳自转
+        sun.rotation.y += 0.003;
+
+        // 更新所有行星
+        planets.forEach(p => {
+          p.planet.rotation.y += p.rotationSpeed;   // 自转
+          p.orbit.rotation.y += p.orbitSpeed;       // 公转
+          if (p.ring) {
+            p.ring.rotation.z += p.ringRotationSpeed; // 光环旋转
+          }
+          if (p.ringLabel) {
+            p.ringLabel.rotation.z += p.ringRotationSpeed; // 文字标签跟随光环旋转
+          }
+          // 更新卫星
+          if (p.moons && p.moons.length > 0) {
+            p.moons.forEach(moon => {
+              moon.orbit.rotation.y += moon.orbitSpeed; // 卫星公转
+              moon.mesh.rotation.y += moon.rotationSpeed; // 卫星自转
+            });
+          }
+        });
+        
+        // 更新星云
+        nebulae.forEach(n => {
+          n.mesh.rotation.z += n.rotationSpeed;
+        });
+      }
+
+      // 更新相机位置（键盘控制）
+      updateCameraPosition();
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
+
+    // 可选：添加轨道辅助线（调试用，正式版可注释掉）
+    /*
+    const orbitHelper = new THREE.Group();
+    for (let i = 0; i < 30; i++) {
+      const r = 10 + i * 3.5;
+      const circle = new THREE.EllipseCurve(0, 0, r, r, 0, Math.PI * 2);
+      const points = circle.getPoints(64).map(p => new THREE.Vector3(p.x, 0, p.y));
+      const geom = new THREE.BufferGeometry().setFromPoints(points);
+      const mat = new THREE.LineBasicMaterial({ color: 0x444466, transparent: true, opacity: 0.3 });
+      orbitHelper.add(new THREE.Line(geom, mat));
+    }
+    scene.add(orbitHelper);
+    */
+  </script>
+</body>
+</html>

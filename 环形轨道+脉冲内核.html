@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>意念球：环形轨道+脉冲内核</title>
+    <script src="https://unpkg.com/konva@9.3.6/konva.min.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background: #02020a; }
+        #ui { position: absolute; top: 20px; left: 20px; color: #0ff; font-family: sans-serif; pointer-events: none; z-index: 10; }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <h1>双维意念呈现</h1>
+        <p>紫色球：外层旋转轨道 (TextPath) + 中心呼吸脉冲 (Text)</p>
+    </div>
+    <div id="container"></div>
+
+    <script>
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+
+        const AlphaThreshold = function (imageData) {
+            const data = imageData.data;
+            for (let i = 0; i < data.length; i += 4) {
+                if (data[i + 3] > 150) data[i + 3] = 255;
+                else data[i + 3] = 0;
+            }
+        };
+
+        const stage = new Konva.Stage({ container: 'container', width, height });
+        const layer = new Konva.Layer();
+        stage.add(layer);
+
+        const fusionGroup = new Konva.Group({
+            filters: [Konva.Filters.Blur, AlphaThreshold],
+            blurRadius: 40
+        });
+        layer.add(fusionGroup);
+
+        const infoGroup = new Konva.Group();
+        layer.add(infoGroup);
+
+        function createIdeaNode(x, y, color, type, label, coreLabel) {
+            // 1. 背景融合球
+            const ball = new Konva.Circle({
+                x: x, y: y, radius: 75,
+                fill: color, draggable: true
+            });
+            fusionGroup.add(ball);
+
+            // 2. 信息承载组
+            const nodeInfo = new Konva.Group({ x: x, y: y });
+            infoGroup.add(nodeInfo);
+
+            if (type === 'orbital') {
+                // --- A. 外部轨道环绕 (TextPath) ---
+                const radius = 95;
+                const pathData = `M ${-radius}, 0 A ${radius}, ${radius} 0 1, 1 ${radius}, 0 A ${radius}, ${radius} 0 1, 1 ${-radius}, 0`;
+
+                const textPath = new Konva.TextPath({
+                    fill: color,
+                    fontSize: 12,
+                    fontFamily: 'monospace',
+                    text: (label + " • ").repeat(4),
+                    data: pathData,
+                    opacity: 0.8
+                });
+                nodeInfo.add(textPath);
+
+                // 轨道旋转动画
+                new Konva.Animation((frame) => {
+                    textPath.rotation(frame.time * 0.04);
+                }, layer).start();
+
+                // --- B. 中心脉冲内核 (你提供的核心逻辑) ---
+                const txt = new Konva.Text({
+                    text: coreLabel || "CORE", 
+                    fontSize: 22, 
+                    fill: 'white', 
+                    fontStyle: 'bold', 
+                    align: 'center',
+                    // 使用 offset 居中比固定坐标更精准
+                    x: 0,
+                    y: 0
+                });
+                // 动态居中
+                txt.offsetX(txt.width() / 2);
+                txt.offsetY(txt.height() / 2);
+                
+                nodeInfo.add(txt);
+
+                // 脉冲缩放动画
+                // 缩放比例公式：$s = 1 + \sin(t \cdot 0.005) \cdot 0.1$
+                new Konva.Animation((frame) => {
+                    const s = 1 + Math.sin(frame.time * 0.005) * 0.1;
+                    txt.scale({ x: s, y: s });
+                }, layer).start();
+
+            } else {
+                const txt = new Konva.Text({
+                    text: label, fontSize: 18, fill: 'white', x: -40, y: -10
+                });
+                nodeInfo.add(txt);
+            }
+
+            ball.on('dragmove', () => {
+                nodeInfo.position({ x: ball.x(), y: ball.y() });
+                fusionGroup.cache();
+            });
+
+            return ball;
+        }
+
+        // 实例化
+        createIdeaNode(width/2 - 250, height/2, '#00d2ff', 'static', 'IDEA_01');
+        // 紫色球：传入轨道文字和内核文字
+        createIdeaNode(width/2, height/2, '#9d50bb', 'orbital', 'CONCEPT_EVOLUTION', 'ENERGY');
+        createIdeaNode(width/2 + 250, height/2, '#f06292', 'static', 'IDEA_03');
+
+        fusionGroup.cache();
+        layer.draw();
+    </script>
+</body>
+</html>

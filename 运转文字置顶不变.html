@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <title>思维能量场 2.0 - 3D 演化版</title>
+    <style>
+        body { margin: 0; background-color: #000; overflow: hidden; font-family: sans-serif; }
+        #container { width: 100vw; height: 100vh; }
+        
+        /* 关键：CSS2D 标签样式 */
+        .node-label {
+            color: #fff;
+            padding: 5px 10px;
+            background: rgba(0, 0, 0, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 4px;
+            font-size: 12px;
+            pointer-events: none; /* 穿透点击，让鼠标能点到后面的 3D 物体 */
+            user-select: none;
+            white-space: nowrap;
+            box-shadow: 0 0 10px rgba(0, 255, 255, 0.2);
+        }
+        
+        .hint {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255,255,255,0.5);
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div id="container"></div>
+    <div class="hint">点击行星触发行思分解（黑洞回收机制）</div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+        import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+        // --- 初始化场景 ---
+        let scene, camera, renderer, labelRenderer, composer, controls;
+        const clock = new THREE.Clock();
+        const planets = [];
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        init();
+        animate();
+
+        function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
+            camera.position.set(0, 100, 200);
+
+            // 1. WebGL 渲染器
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.toneMapping = THREE.ReinhardToneMapping;
+            document.getElementById('container').appendChild(renderer.domElement);
+
+            // 2. CSS2D 渲染器 (文字层)
+            labelRenderer = new CSS2DRenderer();
+            labelRenderer.setSize(window.innerWidth, window.innerHeight);
+            labelRenderer.domElement.style.position = 'absolute';
+            labelRenderer.domElement.style.top = '0px';
+            document.getElementById('container').appendChild(labelRenderer.domElement);
+
+            // 3. 后处理：辉光 UnrealBloomPass
+            const renderScene = new RenderPass(scene, camera);
+            const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
+            bloomPass.threshold = 0.21;
+            bloomPass.strength = 1.2; // 辉光强度
+            bloomPass.radius = 0.55;
+
+            composer = new EffectComposer(renderer);
+            composer.addPass(renderScene);
+            composer.addPass(bloomPass);
+
+            // 4. 环境光源
+            scene.add(new THREE.AmbientLight(0x404040, 2));
+            const pointLight = new THREE.PointLight(0xffffff, 1000);
+            scene.add(pointLight);
+
+            // 5. 恒星 (Sun)
+            const sunGlow = new THREE.Mesh(
+                new THREE.IcosahedronGeometry(15, 4),
+                new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0xff4400, emissiveIntensity: 2 })
+            );
+            scene.add(sunGlow);
+
+            // 6. 创建一些行星 (Idea Nodes)
+            createPlanets();
+
+            // 7. 控制器
+            controls = new OrbitControls(camera, labelRenderer.domElement);
+            controls.enableDamping = true;
+
+            window.addEventListener('resize', onWindowResize);
+            window.addEventListener('click', onClick);
+        }
+
+        function createPlanets() {
+            const ideaTexts = ["PixiJS v8 性能研究", "WebGPU 渲染管线", "GSAP 动画库应用", "AI 灵感触须算法", "跨界闪念：宇宙学"];
+            
+            for (let i = 0; i < 5; i++) {
+                const group = new THREE.Group();
+                const radius = 5;
+                const geometry = new THREE.IcosahedronGeometry(radius, 2); // 减少面数
+                const material = new THREE.MeshStandardMaterial({ 
+                    color: new THREE.Color().setHSL(Math.random(), 0.7, 0.5),
+                    emissive: new THREE.Color().setHSL(Math.random(), 0.7, 0.2),
+                    emissiveIntensity: 0.5
+                });
+                
+                const mesh = new THREE.Mesh(geometry, material);
+                group.add(mesh);
+
+                // --- 核心：挂载 CSS2D 标签 ---
+                const div = document.createElement('div');
+                div.className = 'node-label';
+                div.textContent = ideaTexts[i];
+                const label = new CSS2DObject(div);
+                label.position.set(0, radius + 2, 0);
+                group.add(label);
+
+                // 物理参数
+                const orbitR = 50 + i * 30;
+                group.userData = {
+                    orbitRadius: orbitR,
+                    speed: 0.2 + Math.random() * 0.3,
+                    angle: Math.random() * Math.PI * 2,
+                    isDissolving: false
+                };
+
+                scene.add(group);
+                planets.push(group);
+            }
+        }
+
+        function onClick(event) {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+
+            const intersects = raycaster.intersectObjects(planets, true);
+            if (intersects.length > 0) {
+                // 击中物体，触发“物质分解”
+                const target = intersects[0].object.parent;
+                if (!target.userData.isDissolving) {
+                    dissolvePlanet(target);
+                }
+            }
+        }
+
+        // 约定：黑洞回收形式 - 物质分解
+        function dissolvePlanet(group) {
+            group.userData.isDissolving = true;
+            const mesh = group.children[0];
+            const label = group.children[1];
+            
+            // 简单演示：缩放并淡出文字
+            label.element.style.opacity = '0';
+            label.element.style.transition = 'opacity 0.5s';
+
+            // 粒子化效果可以用 Shader，这里用 Tween 模拟坍缩
+            const duration = 1000;
+            const startTime = performance.now();
+
+            function shrink() {
+                const elapsed = performance.now() - startTime;
+                const progress = elapsed / duration;
+
+                if (progress < 1) {
+                    const scale = 1 - progress;
+                    mesh.scale.set(scale, scale, scale);
+                    mesh.material.emissiveIntensity = 5 * progress; // 临终前剧烈发光
+                    requestAnimationFrame(shrink);
+                } else {
+                    scene.remove(group);
+                    const index = planets.indexOf(group);
+                    if (index > -1) planets.splice(index, 1);
+                }
+            }
+            shrink();
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            labelRenderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+            const elapsed = clock.getElapsedTime();
+
+            // 行星公转计算
+            planets.forEach(p => {
+                if (!p.userData.isDissolving) {
+                    p.userData.angle += p.userData.speed * delta;
+                    p.position.x = Math.cos(p.userData.angle) * p.userData.orbitRadius;
+                    p.position.z = Math.sin(p.userData.angle) * p.userData.orbitRadius;
+                    p.rotation.y += 0.01;
+                }
+            });
+
+            controls.update();
+            
+            // 同时渲染 WebGL 和 CSS2D
+            composer.render();
+            labelRenderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>

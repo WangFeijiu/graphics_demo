@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Idea Field: Readable Edition</title>
+    <style>
+        body { margin: 0; background: #020205; overflow: hidden; }
+        #ui { position: absolute; bottom: 20px; width: 100%; text-align: center; color: #0ff; font-family: 'Courier New', monospace; pointer-events: none; }
+    </style>
+</head>
+<body>
+    <div id="ui">文字与场域解耦：场在动，意在静</div>
+    <script type="importmap">
+        { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+    </script>
+    <script type="module">
+        import * as THREE from 'three';
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // --- 1. 稳定的背景场（负责新颖感：折叠与干涉） ---
+        const fieldGeo = new THREE.PlaneGeometry(30, 30, 128, 128);
+        const fieldMat = new THREE.ShaderMaterial({
+            uniforms: { uTime: { value: 0 } },
+            vertexShader: `
+                varying float vZ;
+                uniform float uTime;
+                void main() {
+                    vec3 p = position;
+                    // 干涉波作为背景，不影响文字
+                    vZ = sin(p.x * 0.5 + uTime) * cos(p.y * 0.5 + uTime);
+                    p.z += vZ * 1.5;
+                    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+                }
+            `,
+            fragmentShader: `
+                varying float vZ;
+                void main() {
+                    vec3 color = mix(vec3(0.05, 0.0, 0.1), vec3(0.0, 0.3, 0.4), vZ + 0.5);
+                    gl_FragColor = vec4(color, 1.0);
+                }
+            `,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.3
+        });
+        const field = new THREE.Mesh(fieldGeo, fieldMat);
+        scene.add(field);
+
+        // --- 2. 清晰的意念球（负责功能性：承载文字） ---
+        function createIdeaNode(text, color, pos) {
+            const group = new THREE.Group();
+
+            // 核心晶体（软融合感）
+            const sphereGeo = new THREE.SphereGeometry(0.6, 32, 32);
+            const sphereMat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.6 });
+            const sphere = new THREE.Mesh(sphereGeo, sphereMat);
+            group.add(sphere);
+
+            // 文字告示牌（关键：不随空间扭曲）
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 256; canvas.height = 64;
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 32px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText(text, 128, 45);
+            
+            const tex = new THREE.CanvasTexture(canvas);
+            const spriteMat = new THREE.SpriteMaterial({ map: tex });
+            const sprite = new THREE.Sprite(spriteMat);
+            sprite.scale.set(3, 0.75, 1);
+            sprite.position.y = 1.0; // 悬浮在球体上方
+            group.add(sprite);
+
+            group.position.copy(pos);
+            return group;
+        }
+
+        const node1 = createIdeaNode("核心逻辑 A", 0x00ffff, new THREE.Vector3(-3, 0, 2));
+        const node2 = createIdeaNode("跨界灵感 B", 0xff00ff, new THREE.Vector3(3, 2, 1));
+        scene.add(node1, node2);
+
+        camera.position.z = 10;
+
+        // --- 动画循环 ---
+        function animate(time) {
+            const t = time * 0.001;
+            fieldMat.uniforms.uTime.value = t;
+
+            // 让节点在场域中平滑漂浮
+            node1.position.y = Math.sin(t) * 0.5;
+            node2.position.x = 3 + Math.cos(t) * 0.5;
+
+            renderer.render(scene, camera);
+            requestAnimationFrame(animate);
+        }
+        animate(0);
+    </script>
+</body>
+</html>

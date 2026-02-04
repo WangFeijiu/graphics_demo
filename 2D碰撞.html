@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>意念球融合结局演示</title>
+    <script src="https://unpkg.com/konva@9.3.6/konva.min.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background: #02020a; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+        #ui {
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 15px; z-index: 10;
+            background: rgba(255, 255, 255, 0.1); padding: 10px 20px; border-radius: 30px;
+            backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        button {
+            padding: 8px 15px; cursor: pointer; font-size: 14px; border: none; border-radius: 20px;
+            color: white; transition: all 0.3s ease; font-weight: bold;
+        }
+        button:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(0,0,0,0.3); }
+        #btn-syn { background: linear-gradient(135deg, #00c6fb, #005bea); }
+        #btn-met { background: linear-gradient(135deg, #f093fb, #f5576c); }
+        #btn-rej { background: linear-gradient(135deg, #ff0844, #ffb199); }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <button id="btn-syn">强逻辑：归纳总结 (Synthesis)</button>
+        <button id="btn-met">弱逻辑：跨界隐喻 (Metaphor)</button>
+        <button id="btn-rej">无逻辑：拒绝合并 (Rejection)</button>
+    </div>
+    <div id="container"></div>
+
+    <script>
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        const stage = new Konva.Stage({ container: 'container', width, height });
+        const layer = new Konva.Layer();
+        stage.add(layer);
+
+        const centerX = width / 2;
+        const centerY = height / 2;
+        let activeAnim = null; // 用于清理之前的动画
+
+        // --- 基础球体创建函数 ---
+        function createBall(x, y, color, radius = 50) {
+            const group = new Konva.Group({ x, y });
+            // 核心球
+            const circle = new Konva.Circle({
+                radius: radius,
+                fill: color,
+                shadowColor: color, shadowBlur: 20, shadowOpacity: 0.6,
+            });
+            // 内部高光
+            const highlight = new Konva.Circle({
+                x: -radius * 0.3, y: -radius * 0.3, radius: radius * 0.2,
+                fill: 'rgba(255,255,255,0.3)', filter: Konva.Filters.Blur, blurRadius: 5
+            });
+            group.add(circle, highlight);
+            return group;
+        }
+
+        // 清理场景
+        function clearScene() {
+            if (activeAnim) activeAnim.stop();
+            layer.destroyChildren();
+            layer.draw();
+        }
+
+        // ==========================================
+        // 场景 1: 强逻辑 - 归纳总结 (Synthesis)
+        // ==========================================
+        function playSynthesis() {
+            clearScene();
+            const ballA = createBall(centerX - 150, centerY, '#00c6fb');
+            const ballB = createBall(centerX + 150, centerY, '#005bea');
+            layer.add(ballA, ballB);
+
+            // 1. 向中心移动
+            new Konva.Tween({
+                node: ballA, x: centerX, duration: 0.8, easing: Konva.Easings.EaseInOut
+            }).play();
+            new Konva.Tween({
+                node: ballB, x: centerX, duration: 0.8, easing: Konva.Easings.EaseInOut,
+                onFinish: () => {
+                    // 2. 接触后，旧球消失
+                    ballA.destroy();
+                    ballB.destroy();
+                    
+                    // 3. 新球诞生：变大、发光稳定、颜色融合
+                    const finalBall = createBall(centerX, centerY, '#4facfe', 10); // 初始很小
+                    // 增强发光
+                    finalBall.findOne('Circle').shadowBlur(50);
+                    finalBall.findOne('Circle').shadowOpacity(0.9);
+                    layer.add(finalBall);
+
+                    // 4. 变大并伴随光芒爆发动画
+                    new Konva.Tween({
+                        node: finalBall.findOne('Circle'),
+                        radius: 80, // 变大
+                        duration: 0.5,
+                        easing: Konva.Easings.BackOut
+                    }).play();
+                }
+            }).play();
+        }
+
+        // ==========================================
+        // 场景 2: 弱逻辑 - 跨界隐喻 (Metaphor)
+        // ==========================================
+        function playMetaphor() {
+            clearScene();
+            const ballA = createBall(centerX - 150, centerY, '#f093fb');
+            const ballB = createBall(centerX + 150, centerY, '#f5576c');
+            layer.add(ballA, ballB);
+
+            new Konva.Tween({ node: ballA, x: centerX, duration: 0.8 }).play();
+            new Konva.Tween({
+                node: ballB, x: centerX, duration: 0.8,
+                onFinish: () => {
+                    ballA.destroy(); ballB.destroy();
+
+                    // 3. 创建不规则、不稳定的融合体
+                    const unstableGroup = new Konva.Group({ x: centerX, y: centerY });
+                    // 核心
+                    const core = new Konva.Circle({ radius: 60, fill: '#e17dc2' });
+                    // 能量溢出层（多个半透明圆叠加模拟不规则和抖动）
+                    for(let i=0; i<5; i++) {
+                        unstableGroup.add(new Konva.Circle({
+                            radius: 65 + Math.random()*10,
+                            fill: i%2===0 ? '#f093fb' : '#f5576c',
+                            opacity: 0.3,
+                            shadowColor: 'magenta', shadowBlur: 30
+                        }));
+                    }
+                    unstableGroup.add(core);
+                    layer.add(unstableGroup);
+
+                    // 4. 持续的不稳定抖动动画
+                    activeAnim = new Konva.Animation((frame) => {
+                        const scaleBase = 1 + Math.sin(frame.time * 0.005) * 0.05;
+                        unstableGroup.scale({ x: scaleBase, y: scaleBase });
+                        unstableGroup.children.forEach((child, i) => {
+                            if (i === unstableGroup.children.length -1) return; // 跳过核心
+                            // 让溢出层随机抖动
+                            child.x((Math.random()-0.5) * 10);
+                            child.y((Math.random()-0.5) * 10);
+                        });
+                    }, layer);
+                    activeAnim.start();
+                }
+            }).play();
+        }
+
+        // ==========================================
+        // 场景 3: 无逻辑 - 拒绝合并 (Rejection)
+        // ==========================================
+        // 火花粒子系统
+        function createSparks(x, y) {
+            const particles = new Konva.Group({ x, y });
+            for (let i = 0; i < 20; i++) {
+                const angle = (Math.PI * 2 / 20) * i;
+                const speed = 2 + Math.random() * 3;
+                const spark = new Konva.Circle({
+                    radius: 2 + Math.random() * 3, fill: '#ffeb3b',
+                    shadowColor: 'orange', shadowBlur: 10
+                });
+                particles.add(spark);
+                // 粒子飞溅动画
+                new Konva.Tween({
+                    node: spark,
+                    x: Math.cos(angle) * 100 * speed,
+                    y: Math.sin(angle) * 100 * speed,
+                    opacity: 0, scaleX: 0.1, scaleY: 0.1,
+                    duration: 0.5 + Math.random() * 0.5,
+                    easing: Konva.Easings.EaseOut,
+                    onFinish: () => spark.destroy()
+                }).play();
+            }
+            layer.add(particles);
+            setTimeout(() => particles.destroy(), 1000);
+        }
+
+        function playRejection() {
+            clearScene();
+            const ballA = createBall(centerX - 200, centerY, '#ff0844');
+            const ballB = createBall(centerX + 200, centerY, '#ffb199');
+            layer.add(ballA, ballB);
+
+            // 1. 加速冲撞
+            new Konva.Tween({
+                node: ballA, x: centerX - 55, duration: 0.4, easing: Konva.Easings.EaseIn
+            }).play();
+            new Konva.Tween({
+                node: ballB, x: centerX + 55, duration: 0.4, easing: Konva.Easings.EaseIn,
+                onFinish: () => {
+                    // 2. 碰撞瞬间：产生火花和闪光
+                    createSparks(centerX, centerY);
+                    const flash = new Konva.Rect({ width, height, fill: 'white', opacity: 0.8 });
+                    layer.add(flash); new Konva.Tween({ node: flash, opacity: 0, duration: 0.2, onFinish: ()=>flash.destroy() }).play();
+
+                    // 3. 强烈的物理反弹
+                    new Konva.Tween({
+                        node: ballA, x: centerX - 250, duration: 0.6, easing: Konva.Easings.ElasticOut
+                    }).play();
+                    new Konva.Tween({
+                        node: ballB, x: centerX + 250, duration: 0.6, easing: Konva.Easings.ElasticOut
+                    }).play();
+                }
+            }).play();
+        }
+
+        // --- 事件绑定 ---
+        document.getElementById('btn-syn').onclick = playSynthesis;
+        document.getElementById('btn-met').onclick = playMetaphor;
+        document.getElementById('btn-rej').onclick = playRejection;
+
+        // 默认播放一个
+        playSynthesis();
+
+    </script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>意念球：2D 软融合原型 (Konva)</title>
+    <script src="https://unpkg.com/konva@9.3.6/konva.min.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background: #050510; }
+        #ui { position: absolute; top: 20px; left: 20px; color: #0ff; font-family: sans-serif; pointer-events: none; z-index: 10; }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <h1>2D 软融合 (Soft Fusion)</h1>
+        <p>拖动意念球靠近，感受“思维能量”的粘滞融合</p>
+    </div>
+    <div id="container"></div>
+
+    <script>
+        // --- 1. 自定义阈值滤镜 (核心秘密) ---
+        // 它的作用是：将模糊产生的半透明边缘，重新变回锐利的不透明边缘
+        const AlphaThreshold = function (imageData) {
+            const data = imageData.data;
+            const threshold = 160; // 融合强度：值越大，融合后越细
+            for (let i = 0; i < data.length; i += 4) {
+                const alpha = data[i + 3];
+                if (alpha > threshold) {
+                    data[i + 3] = 255; // 变为完全不透明
+                } else {
+                    data[i + 3] = 0;   // 变为完全透明
+                }
+            }
+        };
+
+        // --- 2. 初始化 Konva ---
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+
+        const stage = new Konva.Stage({
+            container: 'container',
+            width: width,
+            height: height
+        });
+
+        const layer = new Konva.Layer();
+        stage.add(layer);
+
+        // --- 3. 创建融合容器 ---
+        // 必须在 Group 上应用滤镜，内部的 Circle 才能互相感应
+        const fusionGroup = new Konva.Group({
+            filters: [Konva.Filters.Blur, AlphaThreshold],
+            blurRadius: 45 // 模糊半径决定了融合的“距离”
+        });
+        layer.add(fusionGroup);
+
+        // --- 4. 生产意念球的方法 ---
+        function createBall(x, y, color) {
+            const ball = new Konva.Circle({
+                x: x,
+                y: y,
+                radius: 70,
+                // 使用径向渐变，让球体更有“能量核”的感觉
+                fillRadialGradientStartPoint: { x: 0, y: 0 },
+                fillRadialGradientStartRadius: 0,
+                fillRadialGradientEndPoint: { x: 0, y: 0 },
+                fillRadialGradientEndRadius: 70,
+                fillRadialGradientColorStops: [0, color, 1, '#000033'],
+                draggable: true,
+                shadowColor: color,
+                shadowBlur: 10,
+                shadowOpacity: 0.5
+            });
+
+            fusionGroup.add(ball);
+
+            // 核心交互：移动时更新滤镜缓存
+            ball.on('dragmove', () => {
+                // Konva 的滤镜需要 cache 才能生效
+                // 注意：为了性能，在大画布上应限制 cache 的区域
+                fusionGroup.cache();
+            });
+
+            return ball;
+        }
+
+        // 创建三个初始意念球
+        createBall(width/2 - 100, height/2, '#00ffff');
+        createBall(width/2 + 100, height/2, '#00ffff');
+        createBall(width/2, height/2 - 120, '#0088ff');
+
+        // 首次运行必须调用 cache
+        fusionGroup.cache();
+        layer.draw();
+
+        // 窗口大小适配
+        window.onresize = () => {
+            stage.width(window.innerWidth);
+            stage.height(window.innerHeight);
+            fusionGroup.cache();
+        };
+    </script>
+</body>
+</html>
